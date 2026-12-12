@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cypher Proxy</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#000;color:#c9f7d3;font:15px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid #13592d;background:#020c06}
+h1{margin:0;font-size:1rem;color:#00ff41;text-shadow:0 0 8px rgba(0,255,65,.45)}
+form{flex:1;min-width:16rem;display:flex;gap:8px}
+input,button{font:inherit;border-radius:6px;padding:7px 12px;border:1px solid #13592d}
+input{flex:1;min-width:0;background:#020d05;color:#c9f7d3}
+button{background:none;color:#00ff41;cursor:pointer}
+button[type=submit]{background:#00ff41;color:#001a08;border:0;font-weight:700}
+:focus-visible{outline:2px solid #00ff41;outline-offset:2px}
+main{flex:1;position:relative;min-height:0}
+canvas,iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+iframe{background:#fff}
+[hidden]{display:none!important}
+#msg{position:relative;margin:18vh auto 0;width:fit-content;max-width:90%;padding:14px 20px;text-align:center;background:rgba(2,12,6,.92);border:1px solid #13592d;border-radius:10px;color:#72b386}
+</style>
+</head>
+<body>
+<header>
+  <h1>&gt; cypher_proxy</h1>
+  <form id="f">
+    <input id="q" aria-label="Web address or search" placeholder="Search or enter a web address" autocomplete="off" spellcheck="false">
+    <button type="submit">Go</button>
+  </form>
+  <button id="reload" type="button">Reload</button>
+  <button id="close" type="button">Close page</button>
+</header>
+<main>
+  <canvas id="rain" aria-hidden="true"></canvas>
+  <p id="msg" role="status">Type an address or a search above.</p>
+  <iframe id="frame" title="Proxied page" hidden></iframe>
+</main>
+<script src="/uv/uv.bundle.js"></script>
+<script src="/uv/uv.config.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const frame = $('frame'), msg = $('msg'), q = $('q');
+const idle = msg.textContent;
+
+function toUrl(text) {
+  try { const u = new URL(text); if (/^https?:$/.test(u.protocol)) return u.href; } catch (e) {}
+  if (!text.includes(' ') && text.includes('.')) {
+    try { return new URL('https://' + text).href; } catch (e) {}
+  }
+  return 'https://www.startpage.com/sp/search?query=' + encodeURIComponent(text);
+}
+
+async function ready() {
+  if (!navigator.serviceWorker) throw new Error('This browser or address does not allow service workers. Use https or localhost.');
+  const reg = await navigator.serviceWorker.register('/sw.js', { scope: __uv$config.prefix });
+  if (reg.active) return;
+  const w = reg.installing || reg.waiting;
+  await new Promise((done) => w.addEventListener('statechange', () => { if (w.state === 'activated') done(); }));
+}
+
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = q.value.trim();
+  if (!text) return;
+  msg.textContent = 'Connecting';
+  try {
+    await ready();
+    frame.src = __uv$config.prefix + __uv$config.encodeUrl(toUrl(text));
+    frame.hidden = false;
+  } catch (err) { msg.textContent = err.message; }
+});
+$('reload').addEventListener('click', () => { if (!frame.hidden) frame.contentWindow.location.reload(); });
+$('close').addEventListener('click', () => { frame.hidden = true; frame.src = 'about:blank'; msg.textContent = idle; q.value = ''; });
+
+const cv = $('rain'), ctx = cv.getContext('2d');
+let drops = [];
+function resize() {
+  cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+  drops = Array.from({ length: Math.ceil(cv.width / 16) }, () => Math.random() * -40);
+}
+function step() {
+  if (!frame.hidden) return;
+  ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#00e63a'; ctx.font = '16px monospace';
+  drops.forEach((d, i) => {
+    ctx.fillText(String.fromCharCode(0xff71 + Math.random() * 45), i * 16, d * 16);
+    drops[i] = d * 16 > cv.height && Math.random() > .975 ? 0 : d + 1;
+  });
+}
+resize(); addEventListener('resize', resize);
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) for (let i = 0; i < 70; i++) step();
+else setInterval(step, 45);
+</script>
+</body>
+</html>
